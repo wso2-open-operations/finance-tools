@@ -385,11 +385,38 @@ func (r *allocationRepo) Timeline(ctx context.Context, req domain.AllocationTime
 	return out, rows.Err()
 }
 
+// allocationInactiveClearance are the clearance statuses of an allocation that is no longer Active
+// (a rejected budget sets "Rejected - Other"), so a search for them must read Inactive rows too.
+var allocationInactiveClearance = map[string]bool{
+	"Rejected - Other": true, "Rejected by Consultant": true, "Rejected - Visa Issues": true, "Allocation Cancelled": true,
+}
+
+// allocationSearchWantsInactive is true only when the request asks for rejected allocations: its budget
+// filter has "rejected" or its clearance filter has one of allocationInactiveClearance. Every other
+// search lists Active allocations only.
+func allocationSearchWantsInactive(req domain.AllocationSearchRequest) bool {
+	for _, s := range req.BudgetStates {
+		if s == domain.BudgetStateRejected {
+			return true
+		}
+	}
+	for _, c := range req.ClearanceStatuses {
+		if allocationInactiveClearance[c] {
+			return true
+		}
+	}
+	return false
+}
+
 // allocationSearchWhere builds the WHERE of the Engagement Allocations list
 // (legacy getEngagementAllocations with statuses ["Active"], plus the
 // Release 1 list filters).
 func allocationSearchWhere(req domain.AllocationSearchRequest) (string, []any) {
-	w := ` WHERE e.status != 'Deleted' AND a.status IN ('Active')` +
+	status := `'Active'`
+	if allocationSearchWantsInactive(req) {
+		status = `'Active', 'Inactive'`
+	}
+	w := ` WHERE e.status != 'Deleted' AND a.status IN (` + status + `)` +
 		` AND eaT.engagement_type IN (` + Placeholders(len(req.EngagementTypeIDs)) + `)`
 	args := Args(req.EngagementTypeIDs)
 	if len(req.ClearanceStatuses) > 0 {
@@ -399,6 +426,10 @@ func allocationSearchWhere(req domain.AllocationSearchRequest) (string, []any) {
 	if len(req.Consultants) > 0 {
 		w += ` AND a.email IN (` + Placeholders(len(req.Consultants)) + `)`
 		args = append(args, Args(req.Consultants)...)
+	}
+	if len(req.Accounts) > 0 {
+		w += ` AND e.customer_name IN (` + Placeholders(len(req.Accounts)) + `)`
+		args = append(args, Args(req.Accounts)...)
 	}
 	if len(req.AllocationTypes) > 0 {
 		w += ` AND eaT.allocation_type IN (` + Placeholders(len(req.AllocationTypes)) + `)`

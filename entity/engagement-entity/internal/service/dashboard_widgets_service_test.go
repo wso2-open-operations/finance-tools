@@ -90,10 +90,10 @@ func TestDashboardCostLines_CardLineJoinsTheTrip(t *testing.T) {
 			{ID: "CC-3", Source: "card", Currency: "EUR", Amount: 30, CostType: "Card", EmployeeEmail: sp("y@example.com")},
 		},
 		trips: map[string]repository.DashboardTripRef{
-			"TRV-1": {JobNumber: sp("TRV-1"), TravellerEmail: sp("jane@example.com"), Country: sp("India"), AgentID: ip(3), AgentName: sp("Classic"), AllocationID: sp("A-1"), CustomerName: sp("Trip Customer"), EngagementType: sp("Paid")},
+			"TRV-1": {JobNumber: sp("TRV-1"), TravellerEmail: sp("jane@example.com"), Country: sp("India"), AgentID: ip(3), AgentName: sp("Classic"), AllocationID: sp("A-1"), CustomerName: sp("Trip Customer"), EngagementType: sp("Paid"), EngagementCode: sp("TRIP-CODE")},
 		},
 		engs: map[string]repository.DashboardCostEngagement{
-			"A-1": {EngagementID: "E-1", CustomerName: sp("Acme"), TypeName: sp("Paid Post Sale"), AllocationType: sp("Onsite")},
+			"A-1": {EngagementID: "E-1", CustomerName: sp("Acme"), TypeName: sp("Paid Post Sale"), AllocationType: sp("Onsite"), TypeID: ip(6), ProjectName: sp(" Big Project "), EngagementCode: sp("ENG-9")},
 		},
 	}
 	got, err := NewDashboardService(repo, nil).CostLines(context.Background(), costFilter())
@@ -107,6 +107,9 @@ func TestDashboardCostLines_CardLineJoinsTheTrip(t *testing.T) {
 	inv := byID["INV-1"]
 	if *inv.TravellerEmail != "jane@example.com" || *inv.Country != "India" || *inv.EngagementID != "E-1" || *inv.Customer != "Acme" || inv.Paid != "paid" || *inv.AllocationType != "Onsite" || *inv.EngagementType != "Paid Post Sale" {
 		t.Errorf("invoice = %+v", inv)
+	}
+	if inv.EngagementTypeID == nil || *inv.EngagementTypeID != 6 || *inv.EngagementName != "Big Project" || *inv.EngagementCode != "ENG-9" {
+		t.Errorf("invoice engagement fields = %+v", inv)
 	}
 	c1 := byID["CC-1"]
 	if *c1.TravellerEmail != "cardholder@example.com" || *c1.Country != "India" || *c1.TravelAgentName != "Classic" || *c1.Customer != "Acme" || c1.Paid != "paid" || *c1.EngagementID != "E-1" {
@@ -251,5 +254,22 @@ func TestDashboardCostLines_RangeRequiredUnlessJobNumbers(t *testing.T) {
 	}
 	if repo.filter.From != "" || repo.filter.To != "" {
 		t.Errorf("repo filter = %+v, want no range", repo.filter)
+	}
+}
+
+// Without an engagement code on the engagement, the trip's code is used.
+func TestDashboardCostLines_EngagementCodeFallsBackToTrip(t *testing.T) {
+	repo := &fakeCostRepo{
+		payments: []repository.DashboardCostRow{{ID: "PD-1", Source: "perDiem",
+			Trip: repository.DashboardTripRef{JobNumber: sp("TRV-1"), AllocationID: sp("A-1"), EngagementCode: sp("TRIP-CODE")}}},
+		engs: map[string]repository.DashboardCostEngagement{"A-1": {EngagementID: "E-1", TypeID: ip(5), EngagementCode: sp("  ")}},
+	}
+	got, err := NewDashboardService(repo, nil).CostLines(context.Background(), costFilter())
+	if err != nil || len(got.Items) != 1 {
+		t.Fatalf("CostLines = %+v, %v", got, err)
+	}
+	e := got.Items[0]
+	if *e.EngagementCode != "TRIP-CODE" || *e.EngagementTypeID != 5 || e.EngagementName != nil {
+		t.Errorf("entry = %+v", e)
 	}
 }

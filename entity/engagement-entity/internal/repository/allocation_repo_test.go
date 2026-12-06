@@ -20,6 +20,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,6 +195,36 @@ func TestAllocationSearch_FiltersCountPageAndTravel(t *testing.T) {
 		t.Errorf("got %d %+v", total, items)
 	}
 	m.verify(t)
+}
+
+// Inactive allocations are read only when the request asks for rejected ones.
+func TestAllocationSearchWhere_InactiveOnlyForRejectedFilters(t *testing.T) {
+	for name, tc := range map[string]struct {
+		req  domain.AllocationSearchRequest
+		want string
+	}{
+		"plain":                  {domain.AllocationSearchRequest{}, "a.status IN ('Active')"},
+		"other clearance":        {domain.AllocationSearchRequest{ClearanceStatuses: []string{"Confirmed"}}, "a.status IN ('Active')"},
+		"other budget":           {domain.AllocationSearchRequest{BudgetStates: []string{"pending", "notSet"}}, "a.status IN ('Active')"},
+		"budget rejected":        {domain.AllocationSearchRequest{BudgetStates: []string{"rejected"}}, "a.status IN ('Active', 'Inactive')"},
+		"rejected - other":       {domain.AllocationSearchRequest{ClearanceStatuses: []string{"Rejected - Other"}}, "a.status IN ('Active', 'Inactive')"},
+		"rejected by consultant": {domain.AllocationSearchRequest{ClearanceStatuses: []string{"Confirmed", "Rejected by Consultant"}}, "a.status IN ('Active', 'Inactive')"},
+		"visa issues":            {domain.AllocationSearchRequest{ClearanceStatuses: []string{"Rejected - Visa Issues"}}, "a.status IN ('Active', 'Inactive')"},
+		"cancelled":              {domain.AllocationSearchRequest{ClearanceStatuses: []string{"Allocation Cancelled"}}, "a.status IN ('Active', 'Inactive')"},
+	} {
+		tc.req.EngagementTypeIDs = []int{3}
+		w, _ := allocationSearchWhere(tc.req)
+		if !strings.Contains(w, tc.want) {
+			t.Errorf("%s: where = %s, want %s", name, w, tc.want)
+		}
+	}
+}
+
+func TestAllocationSearchWhere_Accounts(t *testing.T) {
+	w, args := allocationSearchWhere(domain.AllocationSearchRequest{EngagementTypeIDs: []int{3}, Accounts: []string{"Acme", "Globex"}})
+	if !strings.Contains(w, " AND e.customer_name IN (?, ?)") || len(args) != 3 || args[1] != "Acme" {
+		t.Errorf("where = %s, args = %v", w, args)
+	}
 }
 
 func TestAllocationSearch_NoVisibleTypesRunsNoQuery(t *testing.T) {

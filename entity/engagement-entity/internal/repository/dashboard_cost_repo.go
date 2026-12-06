@@ -53,6 +53,7 @@ type DashboardTripRef struct {
 	AllocationID   *string
 	CustomerName   *string
 	EngagementType *string
+	EngagementCode *string
 }
 
 // DashboardCostRow is one cost line as read from its source table. Trip is
@@ -81,13 +82,16 @@ type DashboardCostEngagement struct {
 	CustomerName   *string
 	TypeName       *string
 	AllocationType *string
+	TypeID         *int
+	ProjectName    *string
+	EngagementCode *string
 }
 
 // dashboardTripCountry trims the country of a trip.
 const dashboardTripCountry = `REGEXP_REPLACE(t.country, '^[[:space:]]+|[[:space:]]+$', '')`
 
 const dashboardTripCols = `t.job_number, t.traveller_email, ` + dashboardTripCountry + `, t.travel_agent_id,
-			ta.name_of_travel_agent, t.allocation_id, t.customer_name, t.engagement_type`
+			ta.name_of_travel_agent, t.allocation_id, t.customer_name, t.engagement_type, t.engagement_code`
 
 // dashboardRangeWhere is the inclusive day range From..To: To is bound once more
 // and the database adds a day, so DATE and DATETIME columns compare alike. It
@@ -120,17 +124,17 @@ func dashboardCostLimit(f domain.DashboardCostLinesFilter) int {
 // scanTripRef scans the dashboardTripCols into t.
 func scanTripRef(sc interface{ Scan(...any) error }, t *DashboardTripRef, lead ...any) error {
 	var (
-		job, email, country, agentName, alloc, customer, engType sql.NullString
-		agentID                                                  sql.NullInt64
+		job, email, country, agentName, alloc, customer, engType, engCode sql.NullString
+		agentID                                                           sql.NullInt64
 	)
-	dest := append(lead, &job, &email, &country, &agentID, &agentName, &alloc, &customer, &engType)
+	dest := append(lead, &job, &email, &country, &agentID, &agentName, &alloc, &customer, &engType, &engCode)
 	if err := sc.Scan(dest...); err != nil {
 		return err
 	}
 	*t = DashboardTripRef{
 		JobNumber: nullStr(job), TravellerEmail: nullStr(email), Country: nullStr(country),
 		AgentName: nullStr(agentName), AllocationID: nullStr(alloc), CustomerName: nullStr(customer),
-		EngagementType: nullStr(engType),
+		EngagementType: nullStr(engType), EngagementCode: nullStr(engCode),
 	}
 	if agentID.Valid {
 		v := int(agentID.Int64)
@@ -360,14 +364,15 @@ func (r *dashboardRepo) TripsByJob(ctx context.Context, jobNumbers []string) (ma
 }
 
 // CostEngagements returns, per allocation id, the engagement id, its
-// customer, engagement type name and allocation type name. Reads
+// customer, engagement type id and name, allocation type name, project name
+// and engagement code. Reads
 // allocation_db, 500 ids a query.
 func (r *dashboardRepo) CostEngagements(ctx context.Context, allocationIDs []string) (map[string]DashboardCostEngagement, error) {
 	out := map[string]DashboardCostEngagement{}
 	for start := 0; start < len(allocationIDs); start += travelInChunk {
 		end := min(start+travelInChunk, len(allocationIDs))
 		chunk := allocationIDs[start:end]
-		rows, err := r.alloc.QueryContext(ctx, `SELECT a.id, e.id, e.customer_name, eT.name, aT.allocation_type
+		rows, err := r.alloc.QueryContext(ctx, `SELECT a.id, e.id, e.customer_name, eT.name, aT.allocation_type, eT.id, e.project_name, e.engagement_code
 			FROM allocation AS a
 			JOIN engagement AS e ON a.engagement_id = e.id
 			JOIN allocation_type AS aT ON e.allocation_type = aT.id
@@ -380,12 +385,21 @@ func (r *dashboardRepo) CostEngagements(ctx context.Context, allocationIDs []str
 			var (
 				aid, eid                 string
 				customer, typeName, aTyp sql.NullString
+				typeID                   sql.NullInt64
+				project, code            sql.NullString
 			)
-			if err := rows.Scan(&aid, &eid, &customer, &typeName, &aTyp); err != nil {
+			if err := rows.Scan(&aid, &eid, &customer, &typeName, &aTyp, &typeID, &project, &code); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("dashboard.CostEngagements scan: %w", err)
 			}
-			out[aid] = DashboardCostEngagement{EngagementID: eid, CustomerName: nullStr(customer), TypeName: nullStr(typeName), AllocationType: nullStr(aTyp)}
+			out[aid] = DashboardCostEngagement{EngagementID: eid, CustomerName: nullStr(customer), TypeName: nullStr(typeName), AllocationType: nullStr(aTyp),
+				ProjectName: nullStr(project), EngagementCode: nullStr(code)}
+			if typeID.Valid {
+				id := int(typeID.Int64)
+				ce := out[aid]
+				ce.TypeID = &id
+				out[aid] = ce
+			}
 		}
 		err = rows.Err()
 		rows.Close()
