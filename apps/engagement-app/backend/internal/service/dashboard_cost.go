@@ -949,6 +949,7 @@ func costLineView(l costLine) domain.CostLine {
 		Date: e.Date, OriginalAmount: e.OriginalAmount, OriginalCurrency: e.OriginalCurrency, CostType: e.CostType,
 		SourceType: e.SourceType, Country: e.Country, Customer: e.Customer, Paid: e.Paid,
 		EngagementID: e.EngagementID, AllocationType: e.AllocationType,
+		EngagementTypeID: e.EngagementTypeID, EngagementCode: e.EngagementCode, EngagementName: e.EngagementName,
 	}
 	if out.Paid == "" {
 		out.Paid = domain.CostUnknown
@@ -1580,9 +1581,48 @@ func costHowConverted(src *string) string {
 	return *src
 }
 
+// costEngagementCategory is the transactions file's Engagement Category, from the engagement type
+// id. Blank when the id is unknown.
+func costEngagementCategory(id *int) string {
+	if id == nil {
+		return ""
+	}
+	switch *id {
+	case domain.EngagementTypeInternal:
+		return "Internal"
+	case domain.EngagementTypeMarketing:
+		return "Marketing Event"
+	case domain.EngagementTypePaid, domain.EngagementTypeNonPaidPre, domain.EngagementTypeNonPaidPost,
+		domain.EngagementTypePaidPostSale, domain.EngagementTypePaidPreSale:
+		return "Customer"
+	}
+	return ""
+}
+
+// costCustomerEngagementType is the transactions file's Customer Engagement Type. Blank for
+// Internal, Marketing Event and unknown ids. It is only for the file; the charts keep Paid / Non-Paid.
+func costCustomerEngagementType(id *int) string {
+	if id == nil {
+		return ""
+	}
+	switch *id {
+	case domain.EngagementTypePaid:
+		return "Paid"
+	case domain.EngagementTypePaidPreSale:
+		return "Paid Pre-Sale"
+	case domain.EngagementTypePaidPostSale:
+		return "Paid Post-Sale"
+	case domain.EngagementTypeNonPaidPre:
+		return "Non-Paid Pre-Sale"
+	case domain.EngagementTypeNonPaidPost:
+		return "Non-Paid Post-Sale"
+	}
+	return ""
+}
+
 // costTransactionsHead is the one header row of the transactions file.
-var costTransactionsHead = []string{"Date", "Source", "Reference", "Travel Job Number", "Employee", "Email", "Destination Country", "Customer",
-	"Paid / Non-Paid", "Cost Type", "Amount", "Currency", "Amount (USD)", "Rate Used", "Rate Date", "How Converted"}
+var costTransactionsHead = []string{"Date", "Source", "Reference", "Travel Job Number", "Employee", "Email", "Destination Country", "Engagement ID",
+	"Engagement Code", "Engagement Category", "Customer Engagement Type", "Allocation Type", "Customer", "Engagement / Event Name", "Travel Agent", "Cost Type", "Amount", "Currency", "Amount (USD)", "Rate Used", "Rate Date", "How Converted"}
 
 // CostTransactionsCSV is a plain table, header row first, one row per line, newest first.
 func (s *dashboardService) CostTransactionsCSV(ctx context.Context, p domain.Perms, q CostQuery) (*CostCSV, error) {
@@ -1606,6 +1646,10 @@ func (s *dashboardService) CostTransactionsCSV(ctx context.Context, p domain.Per
 		if v.Traveller != nil {
 			name, email = strings.TrimSpace(str(v.Traveller.Name)), v.Traveller.Email
 		}
+		agent := ""
+		if v.TravelAgent != nil {
+			agent = strings.TrimSpace(v.TravelAgent.Name)
+		}
 		rate := ""
 		if v.Rate != nil {
 			rate = strconv.FormatFloat(*v.Rate, 'f', -1, 64)
@@ -1615,7 +1659,8 @@ func (s *dashboardService) CostTransactionsCSV(ctx context.Context, p domain.Per
 			ref = v.ID
 		}
 		rows = append(rows, []string{v.Date, costSourceLabel[v.Source], ref, str(v.JobNumber), name, email, strings.TrimSpace(str(v.Country)),
-			str(v.Customer), costPaidLabel[v.Paid], v.CostType, money(v.OriginalAmount), strings.ToUpper(v.OriginalCurrency),
+			str(v.EngagementID), str(v.EngagementCode), costEngagementCategory(v.EngagementTypeID),
+			costCustomerEngagementType(v.EngagementTypeID), str(v.AllocationType), str(v.Customer), str(v.EngagementName), agent, v.CostType, money(v.OriginalAmount), strings.ToUpper(v.OriginalCurrency),
 			optMoney(v.USDAmount), rate, str(v.RateDate), costHowConverted(v.RateSource)})
 	}
 	f, t := pr.period.strings()

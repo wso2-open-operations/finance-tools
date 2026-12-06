@@ -558,7 +558,7 @@ func TestCostTotalsAgreeAndCacheIsNotMutated(t *testing.T) {
 	}
 	var cents int64
 	for _, r := range csvT.Rows[1:] {
-		cents += csvCents(t, r[12])
+		cents += csvCents(t, r[18])
 	}
 	if cents != 39000 {
 		t.Errorf("transactions rows sum %d cents, want 39000", cents)
@@ -709,8 +709,9 @@ func TestCostTransactionsCSV_IsAPureTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Date", "Source", "Reference", "Travel Job Number", "Employee", "Email", "Destination Country", "Customer", "Paid / Non-Paid",
-		"Cost Type", "Amount", "Currency", "Amount (USD)", "Rate Used", "Rate Date", "How Converted"}
+	want := []string{"Date", "Source", "Reference", "Travel Job Number", "Employee", "Email", "Destination Country", "Engagement ID",
+		"Engagement Code", "Engagement Category", "Customer Engagement Type", "Allocation Type", "Customer", "Engagement / Event Name", "Travel Agent", "Cost Type",
+		"Amount", "Currency", "Amount (USD)", "Rate Used", "Rate Date", "How Converted"}
 	if fmt.Sprint(tx.Rows[0]) != fmt.Sprint(want) || len(tx.Rows) != 5 {
 		t.Fatalf("rows = %v", tx.Rows)
 	}
@@ -723,17 +724,70 @@ func TestCostTransactionsCSV_IsAPureTable(t *testing.T) {
 	for _, r := range tx.Rows[1:] {
 		by[r[2]] = r
 	}
-	if r := by["INV-1"]; r[0] != "2026-10-01" || r[6] != "India" || r[10] != "90000.00" || r[11] != "LKR" || r[12] != "300.00" || r[13] != "300" || r[14] == "" || r[15] != "NetSuite month-end rate" {
+	if r := by["INV-1"]; r[0] != "2026-10-01" || r[6] != "India" || r[16] != "90000.00" || r[17] != "LKR" || r[18] != "300.00" || r[19] != "300" || r[20] == "" || r[21] != "NetSuite month-end rate" {
 		t.Errorf("converted row %v", r)
 	}
-	if r := by["CC-1"]; r[12] != "48.20" || r[15] != "Billed in USD" {
+	if r := by["CC-1"]; r[18] != "48.20" || r[21] != "Billed in USD" {
 		t.Errorf("card row %v", r)
 	}
-	if r := by["PD-1"]; r[12] != "20.00" || r[15] != "Recorded in USD" || r[13] != "1" || r[14] != "" {
+	if r := by["PD-1"]; r[18] != "20.00" || r[21] != "Recorded in USD" || r[19] != "1" || r[20] != "" {
 		t.Errorf("usd row %v", r)
 	}
-	if r := by["EC-1"]; r[12] != "" || r[15] != "Not converted (no rate)" {
+	if r := by["EC-1"]; r[18] != "" || r[21] != "Not converted (no rate)" {
 		t.Errorf("unconverted row %v", r)
+	}
+}
+
+// The engagement columns come from the engagement id, never from the allocation type name.
+func TestCostTransactionsCSV_EngagementColumns(t *testing.T) {
+	mk := func(id, job string, typeID *int, code, name string) engagemententity.DashboardCostEntry {
+		e := entry(id, "invoice", job, "2026-10-01", "USD", 10)
+		e.EngagementTypeID, e.EngagementID, e.EngagementCode, e.EngagementName = typeID, sptr("E-"+id), sptr(code), sptr(name)
+		e.AllocationType, e.Customer = sptr("Onsite"), sptr("Acme")
+		e.TravelAgentID, e.TravelAgentName = iptr(3), sptr("Classic")
+		return e
+	}
+	lines := []engagemententity.DashboardCostEntry{
+		mk("INV-1", "TRV-1", iptr(6), "ENG-1", "Rollout"),
+		mk("INV-2", "TRV-2", iptr(1), "ENG-2", "Internal job"),
+		mk("INV-3", "TRV-3", iptr(5), "ENG-3", "Summit 2026"),
+		mk("INV-4", "TRV-4", iptr(3), "ENG-4", "Pre-sale work"),
+		entry("INV-5", "invoice", "TRV-5", "2026-10-01", "USD", 10), // an entity without the new fields
+	}
+	svc, _ := costService(lines, &fakeRates{})
+	tx, err := svc.CostTransactionsCSV(context.Background(), finPerms(39, 41), cq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string][]string{}
+	for _, r := range tx.Rows[1:] {
+		by[r[2]] = r
+	}
+	for id, want := range map[string][]string{
+		"INV-1": {"E-INV-1", "ENG-1", "Customer", "Paid Post-Sale", "Onsite", "Acme", "Rollout", "Classic"},
+		"INV-2": {"E-INV-2", "ENG-2", "Internal", "", "Onsite", "Acme", "Internal job", "Classic"},
+		"INV-3": {"E-INV-3", "ENG-3", "Marketing Event", "", "Onsite", "Acme", "Summit 2026", "Classic"},
+		"INV-4": {"E-INV-4", "ENG-4", "Customer", "Non-Paid Pre-Sale", "Onsite", "Acme", "Pre-sale work", "Classic"},
+	} {
+		if got := by[id][7:15]; fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s columns = %q, want %q", id, got, want)
+		}
+	}
+	for i, v := range by["INV-5"][8:11] {
+		if v != "" {
+			t.Errorf("INV-5 column %d = %q, want blank", 8+i, v)
+		}
+	}
+}
+
+func TestCostCustomerEngagementType(t *testing.T) {
+	for id, want := range map[int]string{2: "Paid", 7: "Paid Pre-Sale", 6: "Paid Post-Sale", 3: "Non-Paid Pre-Sale", 4: "Non-Paid Post-Sale", 1: "", 5: "", 99: ""} {
+		if got := costCustomerEngagementType(&id); got != want {
+			t.Errorf("type %d = %q, want %q", id, got, want)
+		}
+	}
+	if costCustomerEngagementType(nil) != "" || costEngagementCategory(nil) != "" {
+		t.Error("an unknown type must be blank")
 	}
 }
 
@@ -839,11 +893,11 @@ func TestCostTotalsEqualTheSumOfTheRoundedLines(t *testing.T) {
 	}
 	var csvCents int64
 	var rowsSeen int
-	if csvT.Rows[0][12] != "Amount (USD)" {
+	if csvT.Rows[0][18] != "Amount (USD)" {
 		t.Fatalf("header = %v", csvT.Rows[0])
 	}
 	for _, r := range csvT.Rows[1:] {
-		csvCents += toCents(r[12])
+		csvCents += toCents(r[18])
 		rowsSeen++
 	}
 	if rowsSeen != len(lines) {

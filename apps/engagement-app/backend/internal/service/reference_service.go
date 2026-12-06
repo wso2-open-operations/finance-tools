@@ -217,12 +217,12 @@ func referenceAddress(a *salesentity.CustomerAddress) (address, country string) 
 }
 
 // Accounts is the Release 1 account search as you type (LEGACY-ISSUES F1):
-// at least 2 characters, the synced Salesforce accounts whose name contains
+// at least 1 character, the synced Salesforce accounts whose name contains
 // the text, at most limit (default 8, max 25).
 func (s *referenceService) Accounts(ctx context.Context, search string, limit int) ([]domain.ReferenceAccount, error) {
 	search = strings.TrimSpace(search)
-	if len([]rune(search)) < 2 {
-		return nil, &apierror.ValidationError{Msg: "Type at least 2 characters to search accounts."}
+	if search == "" {
+		return nil, &apierror.ValidationError{Msg: "Type at least 1 character to search accounts."}
 	}
 	limit, err := referenceLimit(limit, 8, 25)
 	if err != nil {
