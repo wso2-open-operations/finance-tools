@@ -115,7 +115,9 @@ type AllocationListFilter struct {
 	EngagementTypeIDs []int
 	ClearanceStatuses []string
 	Consultants       []string
-	AllocationTypes   []string
+	// Accounts are customer names, exact.
+	Accounts        []string
+	AllocationTypes []string
 	// Budget keeps allocations with a trip in these budget states (see
 	// TravelListQuery.Budget). Same conditions.
 	Budget         []string

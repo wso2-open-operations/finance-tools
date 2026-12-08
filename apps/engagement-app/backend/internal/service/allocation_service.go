@@ -638,7 +638,7 @@ func (s *allocationService) list(ctx context.Context, p domain.Perms, f domain.A
 		return page, err
 	}
 	res, err := s.d.Entity.SearchAllocations(ctx, engagemententity.AllocationSearchRequest{BudgetStates: states,
-		EngagementTypeIDs: allocSortedInts(allowed), ClearanceStatuses: f.ClearanceStatuses, Consultants: f.Consultants,
+		EngagementTypeIDs: allocSortedInts(allowed), ClearanceStatuses: f.ClearanceStatuses, Consultants: f.Consultants, Accounts: f.Accounts,
 		AllocationTypes: f.AllocationTypes, TravelRequired: f.TravelRequired, StartFrom: f.StartFrom, EndTo: f.EndTo,
 		Search: f.Search, Today: allocToday(s.d.Now()), Sort: domain.KnownSort(f.Sort, domain.AllocationSorts),
 		Limit: f.Limit, Offset: f.Offset,

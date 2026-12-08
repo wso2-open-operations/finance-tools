@@ -218,6 +218,7 @@ func (s *dashboardService) CostLines(ctx context.Context, f domain.DashboardCost
 			e.Country = r.TravelCountry
 		}
 		e.Customer, e.Paid = t.CustomerName, dashboardPaidOf("")
+		e.EngagementCode = blankToNil(t.EngagementCode)
 		typeName := ""
 		if t.EngagementType != nil {
 			typeName = *t.EngagementType
@@ -228,6 +229,10 @@ func (s *dashboardService) CostLines(ctx context.Context, f domain.DashboardCost
 				e.EngagementID, e.AllocationType = &id, eng.AllocationType
 				if eng.CustomerName != nil && strings.TrimSpace(*eng.CustomerName) != "" {
 					e.Customer = eng.CustomerName
+				}
+				e.EngagementTypeID, e.EngagementName = eng.TypeID, blankToNil(eng.ProjectName)
+				if c := blankToNil(eng.EngagementCode); c != nil {
+					e.EngagementCode = c
 				}
 				if eng.TypeName != nil && strings.TrimSpace(*eng.TypeName) != "" {
 					typeName = *eng.TypeName
@@ -385,4 +390,16 @@ func (s *dashboardService) MyVisas(ctx context.Context, email, todayStr string) 
 		return domain.DashboardMyVisas{}, err
 	}
 	return out, nil
+}
+
+// blankToNil trims s and returns nil when nothing is left.
+func blankToNil(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*s)
+	if v == "" {
+		return nil
+	}
+	return &v
 }

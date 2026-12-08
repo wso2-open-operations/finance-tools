@@ -4599,6 +4599,11 @@ components:
           type: array
           items:
             type: string
+        accounts:
+          type: array
+          description: Customer names, exact.
+          items:
+            type: string
         allocationTypes:
           type: array
           items:
@@ -6334,6 +6339,18 @@ components:
           nullable: true
           description: Engagement type name, for example Marketing Event. The engagement of the trip's
             allocation when it has one, else the trip's own engagement type. Null when neither is known.
+        engagementTypeId:
+          type: integer
+          nullable: true
+          description: Engagement type id of the allocation's engagement (1 Internal, 5 Marketing Event, 2 3 4 6 7 customer). Null when no engagement matched.
+        engagementCode:
+          type: string
+          nullable: true
+          description: The engagement's code, else the trip's engagement code.
+        engagementName:
+          type: string
+          nullable: true
+          description: The engagement's project name (the event name for a marketing event).
     DashboardEngagements:
       type: object
       properties:

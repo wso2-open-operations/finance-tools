@@ -66,6 +66,13 @@ type DashboardCostEntry struct {
 	// EngagementType is the engagement type name (e.g. "Marketing Event"): the
 	// allocation's engagement when the trip has one, else the trip's own type.
 	EngagementType *string `json:"engagementType"`
+	// EngagementTypeID is the engagement type id of the allocation's engagement
+	// (1 Internal, 5 Marketing Event, others customer); nil when no engagement matched.
+	EngagementTypeID *int `json:"engagementTypeId"`
+	// EngagementCode is the engagement's code, else the trip's; EngagementName is the
+	// engagement's project name (the event name for a marketing event).
+	EngagementCode *string `json:"engagementCode"`
+	EngagementName *string `json:"engagementName"`
 }
 
 // DashboardCostEntries is the answer of GET /dashboard/cost-lines. Truncated

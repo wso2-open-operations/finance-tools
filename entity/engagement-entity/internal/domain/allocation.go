@@ -182,7 +182,9 @@ type AllocationSearchRequest struct {
 	Consultants       []string `json:"consultants"`
 	// AllocationTypes are allocation type names.
 	AllocationTypes []string `json:"allocationTypes"`
-	TravelRequired  *bool    `json:"travelRequired"`
+	// Accounts are customer names (exact, as the database compares them).
+	Accounts       []string `json:"accounts"`
+	TravelRequired *bool    `json:"travelRequired"`
 	// StartFrom keeps allocations starting on or after it; EndTo those
 	// ending on or before it.
 	StartFrom string `json:"startFrom"`

@@ -27,7 +27,7 @@ import (
 	"github.com/wso2-open-operations/finance-tools/entity/engagement-entity/internal/domain"
 )
 
-var costTripCols = []string{"id", "ref", "job", "date", "cur", "amt", "ct", "t_job", "t_email", "t_country", "t_agent_id", "t_agent", "t_alloc", "t_customer", "t_type"}
+var costTripCols = []string{"id", "ref", "job", "date", "cur", "amt", "ct", "t_job", "t_email", "t_country", "t_agent_id", "t_agent", "t_alloc", "t_customer", "t_type", "t_code"}
 
 func TestDashboardInvoiceLines(t *testing.T) {
 	m := newDashboardMocks(t)
@@ -41,8 +41,8 @@ func TestDashboardInvoiceLines(t *testing.T) {
 			AND COALESCE(ct.name, '') != 'Currency' AND i.job_number IN (?) AND t.traveller_email IN (?) ORDER BY i.added_date, i.id LIMIT ?`)).
 		WithArgs("2026-01-01", "2026-11-05", "TRV-1", "jane@example.com", 101).
 		WillReturnRows(sqlmock.NewRows(costTripCols).
-			AddRow(10764, "INV/1", " TRV-1 ", "2026-10-14", "LKR", 152000.0, "Air Ticket", "TRV-1", "jane@example.com", "India", 3, "Classic", "A-1", "Acme", "Paid").
-			AddRow(10765, nil, nil, "2026-10-15", "USD", 10.0, "Other", nil, nil, nil, nil, nil, nil, nil, nil))
+			AddRow(10764, "INV/1", " TRV-1 ", "2026-10-14", "LKR", 152000.0, "Air Ticket", "TRV-1", "jane@example.com", "India", 3, "Classic", "A-1", "Acme", "Paid", "TRIP-1").
+			AddRow(10765, nil, nil, "2026-10-15", "USD", 10.0, "Other", nil, nil, nil, nil, nil, nil, nil, nil, nil))
 	got, err := m.repo.InvoiceLines(context.Background(), f)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("InvoiceLines = %+v, %v", got, err)
@@ -75,7 +75,7 @@ func TestDashboardPaymentLines(t *testing.T) {
 	m = newDashboardMocks(t)
 	m.travel.ExpectQuery(re(`FROM perdiem_payment AS pp`)).
 		WillReturnRows(sqlmock.NewRows(append(append([]string{}, costTripCols[:6]...), costTripCols[7:]...)).
-			AddRow(7, "PD/1", "TRV-2", "2026-10-01", "EUR", 220.5, "TRV-2", "jane@example.com", "France", nil, nil, "A-2", "Acme", "Paid Post Sale"))
+			AddRow(7, "PD/1", "TRV-2", "2026-10-01", "EUR", 220.5, "TRV-2", "jane@example.com", "France", nil, nil, "A-2", "Acme", "Paid Post Sale", nil))
 	got, err := m.repo.PaymentLines(context.Background(), f)
 	if err != nil || len(got) != 1 || got[0].ID != "PD-7" || got[0].CostType != "Per Diem" || got[0].Currency != "EUR" || got[0].Amount != 220.5 {
 		t.Fatalf("PaymentLines = %+v, %v", got, err)
@@ -143,11 +143,11 @@ func TestDashboardTripsByJob_Chunks(t *testing.T) {
 	for i := 0; i < 1001; i++ {
 		jobs = append(jobs, fmt.Sprintf("TRV-%d", i))
 	}
-	cols := []string{"job", "email", "country", "agent_id", "agent", "alloc", "customer", "type"}
+	cols := []string{"job", "email", "country", "agent_id", "agent", "alloc", "customer", "type", "code"}
 	m.travel.ExpectQuery(re(`FROM travel AS t LEFT JOIN travel_agents AS ta ON t.travel_agent_id = ta.id WHERE t.job_number IN (`)).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("trv-1", "a@example.com", "India", 3, "Classic", "A-1", "Acme", "Paid"))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("trv-1", "a@example.com", "India", 3, "Classic", "A-1", "Acme", "Paid", "TRIP-1"))
 	m.travel.ExpectQuery(re(`WHERE t.job_number IN (`)).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("TRV-600", "b@example.com", nil, nil, nil, nil, nil, nil))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("TRV-600", "b@example.com", nil, nil, nil, nil, nil, nil, nil))
 	m.travel.ExpectQuery(re(`WHERE t.job_number IN (?)`)).
 		WithArgs("TRV-1000").
 		WillReturnRows(sqlmock.NewRows(cols))
@@ -164,15 +164,16 @@ func TestDashboardCostEngagements_Chunks(t *testing.T) {
 	for i := range ids {
 		ids[i] = fmt.Sprintf("A-%d", i)
 	}
-	cols := []string{"aid", "eid", "customer", "type", "atype"}
+	cols := []string{"aid", "eid", "customer", "type", "atype", "tid", "project", "code"}
 	m.alloc.ExpectQuery(re(`JOIN allocation_type AS aT ON e.allocation_type = aT.id
 			JOIN engagement_type AS eT ON aT.engagement_type = eT.id
 			WHERE e.status != 'Deleted' AND a.id IN (`)).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("A-1", "E-1", "Acme", "Paid Post Sale", "Onsite"))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("A-1", "E-1", "Acme", "Paid Post Sale", "Onsite", 6, "Big Project", "ENG-1"))
 	m.alloc.ExpectQuery(re(`a.id IN (?)`)).WithArgs("A-500").
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("A-500", "E-2", nil, "Internal Engagement", nil))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("A-500", "E-2", nil, "Internal Engagement", nil, 1, nil, nil))
 	got, err := m.repo.CostEngagements(context.Background(), ids)
-	if err != nil || len(got) != 2 || got["A-1"].EngagementID != "E-1" || *got["A-1"].AllocationType != "Onsite" || got["A-500"].CustomerName != nil {
+	if err != nil || len(got) != 2 || got["A-1"].EngagementID != "E-1" || *got["A-1"].AllocationType != "Onsite" || got["A-500"].CustomerName != nil ||
+		*got["A-1"].TypeID != 6 || *got["A-1"].ProjectName != "Big Project" || *got["A-1"].EngagementCode != "ENG-1" || *got["A-500"].TypeID != 1 || got["A-500"].ProjectName != nil {
 		t.Fatalf("CostEngagements = %+v, %v", got, err)
 	}
 	m.verify(t)
@@ -393,7 +394,7 @@ func TestDashboardInvoiceLines_JobNumberWithoutRange(t *testing.T) {
 			AND COALESCE(ct.name, '') != 'Currency' AND i.job_number IN (?) ORDER BY i.added_date, i.id LIMIT ?`)).
 		WithArgs("TRV-2016-07-0002", 101).
 		WillReturnRows(sqlmock.NewRows(costTripCols).
-			AddRow(1, "INV/1", "TRV-2016-07-0002", "2016-06-20", "USD", 10.0, "Other", nil, nil, nil, nil, nil, nil, nil, nil))
+			AddRow(1, "INV/1", "TRV-2016-07-0002", "2016-06-20", "USD", 10.0, "Other", nil, nil, nil, nil, nil, nil, nil, nil, nil))
 	got, err := m.repo.InvoiceLines(context.Background(), f)
 	if err != nil || len(got) != 1 || got[0].Date != "2016-06-20" {
 		t.Fatalf("InvoiceLines = %+v, %v", got, err)

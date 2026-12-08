@@ -204,14 +204,14 @@ paths:
       tags: [Reference Data]
       summary: Salesforce account search as you type (Create Customer Engagement)
       description: >-
-        Needs at least 2 characters; returns at most `limit` (default 8)
+        Needs at least 1 character; returns at most `limit` (default 8, maximum 25)
         accounts whose name contains `search`, accent-insensitive, from the
         Sales Entity Service. Replaces the legacy full account scan per form
         load (LEGACY-ISSUES F1).
       operationId: searchAccounts
       x-privileges: { allocations: [2, 5] }
       parameters:
-        - { name: search, in: query, required: true, schema: { type: string, minLength: 2 } }
+        - { name: search, in: query, required: true, schema: { type: string, minLength: 1 } }
         - { name: limit, in: query, schema: { type: integer, default: 8, maximum: 25 } }
       responses:
         '200':
@@ -1167,7 +1167,11 @@ paths:
         `engagement.canOpen` is true for the kinds the caller may open
         (customer: 6/32/33 or Travel 1/2/5; internal: 16 or Travel 1/2/5).
         Only Active allocations (legacy allocation-search sent statuses
-        ["Active"]; a rejected or cancelled allocation is Inactive). Search
+        ["Active"]; a rejected or cancelled allocation is Inactive), except
+        when the `budget` filter includes `rejected` or `clearanceStatus`
+        includes Rejected - Other, Rejected by Consultant, Rejected - Visa
+        Issues or Allocation Cancelled: then Inactive allocations are listed
+        too. Search
         matches allocation id, consultant email, engagement id, title,
         account, code. `startFrom` keeps allocations starting on or after
         it, `endTo` those ending on or before it. Current allocations
@@ -1188,7 +1192,8 @@ paths:
         - { name: kind, in: query, schema: { type: array, items: { $ref: '#/components/schemas/EngagementKind' } } }
         - { name: engagementTypeId, in: query, schema: { type: array, items: { type: integer } } }
         - { name: clearanceStatus, in: query, schema: { type: array, items: { $ref: '#/components/schemas/ClearanceStatus' } } }
-        - { name: consultant, in: query, schema: { type: array, items: { type: string } } }
+        - { name: consultant, in: query, description: 'Consultant emails, exact and case-insensitive; repeat the parameter for several.', schema: { type: array, items: { type: string } } }
+        - { name: account, in: query, description: 'Customer (account) names, exact; repeat the parameter for several.', schema: { type: array, items: { type: string } } }
         - { name: allocationType, in: query, schema: { type: array, items: { type: string } } }
         - { name: budget, in: query, description: 'Budget filter, only while BUDGETS_ENABLED and for callers who may view budgets, else ignored. Any of notSet (no line), pending or rejected (the allocation''s budget); a trip exists only once its budget is decided.', schema: { type: array, items: { type: string, enum: [notSet, pending, rejected] } } }
         - { name: travelRequired, in: query, schema: { type: boolean } }
@@ -3979,6 +3984,9 @@ components:
         paid: { type: string, enum: [paid, nonPaid, unknown] }
         engagementId: { type: string, nullable: true }
         allocationType: { type: string, nullable: true }
+        engagementTypeId: { type: integer, nullable: true, description: 'Engagement type id: 1 Internal, 5 Marketing Event, 2 3 4 6 7 customer. Null when unknown.' }
+        engagementCode: { type: string, nullable: true }
+        engagementName: { type: string, nullable: true, description: "The engagement's project name (the event name for a marketing event)." }
     CostLinePage:
       type: object
       required: [items, total, totalUsd]

@@ -417,6 +417,20 @@ func TestAllocationTimeline_EmailsAndOrg(t *testing.T) {
 	}
 }
 
+// The account and consultant filters of the list reach the entity as given.
+func TestAllocationList_PassesAccountAndConsultantFilters(t *testing.T) {
+	ent := &allocFakeEntity{}
+	svc := NewAllocationService(allocTestDeps(ent, &allocFakeHR{}, &allocFakeSender{}))
+	f := domain.AllocationListFilter{Consultants: []string{"Jane@wso2.com", "bob@wso2.com"}, Accounts: []string{"Acme"}, Limit: 10}
+	if _, err := svc.List(context.Background(), allocPerms(9), f); err != nil {
+		t.Fatal(err)
+	}
+	req := ent.searched[len(ent.searched)-1]
+	if len(req.Consultants) != 2 || req.Consultants[0] != "Jane@wso2.com" || len(req.Accounts) != 1 || req.Accounts[0] != "Acme" {
+		t.Errorf("search = %+v", req)
+	}
+}
+
 func TestAllocationListMine(t *testing.T) {
 	ent := &allocFakeEntity{}
 	svc := NewAllocationService(allocTestDeps(ent, &allocFakeHR{}, &allocFakeSender{}))

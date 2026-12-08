@@ -296,6 +296,11 @@ type CostLine struct {
 	Paid             string           `json:"paid"`
 	EngagementID     *string          `json:"engagementId"`
 	AllocationType   *string          `json:"allocationType"`
+	// EngagementTypeID is the engagement type id (1 Internal, 5 Marketing Event, others customer).
+	EngagementTypeID *int    `json:"engagementTypeId"`
+	EngagementCode   *string `json:"engagementCode"`
+	// EngagementName is the engagement's project name (the event name for a marketing event).
+	EngagementName *string `json:"engagementName"`
 }
 
 // CostLinePage is the transactions answer without grouping.

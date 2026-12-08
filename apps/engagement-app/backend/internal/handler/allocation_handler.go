@@ -141,7 +141,7 @@ func (h *AllocationHandler) list(w http.ResponseWriter, r *http.Request, mine bo
 	}
 	f := domain.AllocationListFilter{
 		Search: strings.TrimSpace(r.URL.Query().Get("search")), Kinds: queryList(r, "kind"),
-		ClearanceStatuses: queryList(r, "clearanceStatus"), Consultants: queryList(r, "consultant"),
+		ClearanceStatuses: queryList(r, "clearanceStatus"), Consultants: queryList(r, "consultant"), Accounts: queryList(r, "account"),
 		AllocationTypes: queryList(r, "allocationType"), Budget: queryList(r,
 			"budget"), Sort: strings.TrimSpace(r.URL.Query().Get("sort")),
 		Limit: limit, Offset: offset,

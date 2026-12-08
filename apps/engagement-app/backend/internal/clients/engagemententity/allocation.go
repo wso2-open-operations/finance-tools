@@ -168,6 +168,7 @@ type AllocationSearchRequest struct {
 	EngagementTypeIDs []int    `json:"engagementTypeIds"`
 	ClearanceStatuses []string `json:"clearanceStatuses"`
 	Consultants       []string `json:"consultants"`
+	Accounts          []string `json:"accounts,omitempty"`
 	AllocationTypes   []string `json:"allocationTypes"`
 	TravelRequired    *bool    `json:"travelRequired"`
 	StartFrom         string   `json:"startFrom"`

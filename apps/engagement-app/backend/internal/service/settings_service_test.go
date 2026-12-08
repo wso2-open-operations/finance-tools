@@ -97,8 +97,11 @@ func TestReferenceLookups(t *testing.T) {
 		t.Fatalf("reference data err %v", err)
 	}
 	var ve *apierror.ValidationError
-	if _, err := refs.Accounts(ctx, "a", 0); !errors.As(err, &ve) {
-		t.Fatalf("1 char: %v", err)
+	if _, err := refs.Accounts(ctx, "  ", 0); !errors.As(err, &ve) {
+		t.Fatalf("blank: %v", err)
+	}
+	if _, err := refs.Accounts(ctx, "a", 25); err != nil {
+		t.Fatalf("1 char with the 25 cap: %v", err)
 	}
 	if _, err := refs.Accounts(ctx, "acme", 26); !errors.As(err, &ve) {
 		t.Fatalf("limit: %v", err)
