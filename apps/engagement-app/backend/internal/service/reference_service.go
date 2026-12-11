@@ -411,7 +411,13 @@ func (s *referenceService) Campaign(ctx context.Context, id, name string) (*doma
 	return nil, nil
 }
 
-// Employees searches Active and Marked leaver employees by work email.
+// referenceNameWords is how many words of a multi-word people search are each sent to HR.
+const referenceNameWords = 3
+
+// Employees searches Active and Marked leaver employees. The HR entity matches only the start of the work email,
+// so a search of one word goes to it as it is, and a search of several words (a full name such as "Nimsara
+// Fernando", which no email starts with) asks it for each of the first few words and keeps the people whose name
+// and email together contain every word, case-insensitively.
 func (s *referenceService) Employees(ctx context.Context, search string, limit int) ([]domain.ReferenceEmployee, error) {
 	search = strings.TrimSpace(search)
 	if len([]rune(search)) < 2 {
@@ -421,7 +427,7 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 	if err != nil {
 		return nil, err
 	}
-	es, err := s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
+	es, err := s.searchEmployees(ctx, search, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -434,6 +440,45 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 		})
 	}
 	return out, nil
+}
+
+// searchEmployees asks HR for search, or for each word of a multi-word search, and returns at most limit people.
+func (s *referenceService) searchEmployees(ctx context.Context, search string, limit int) ([]hrentity.Employee, error) {
+	words := strings.Fields(strings.ToLower(search))
+	if len(words) < 2 {
+		return s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
+	}
+	seen := map[string]bool{}
+	var out []hrentity.Employee
+	for _, w := range words[:min(len(words), referenceNameWords)] {
+		es, err := s.hr.SearchEmployees(ctx, w, referenceEmployeeStatuses, 100)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range es {
+			key := strings.ToLower(e.WorkEmail)
+			if seen[key] || !employeeHasWords(e, words) {
+				continue
+			}
+			seen[key] = true
+			out = append(out, e)
+		}
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// employeeHasWords reports whether the employee's name and work email together contain every word (lower case).
+func employeeHasWords(e hrentity.Employee, words []string) bool {
+	text := strings.ToLower(e.FirstName + " " + e.LastName + " " + e.WorkEmail)
+	for _, w := range words {
+		if !strings.Contains(text, w) {
+			return false
+		}
+	}
+	return true
 }
 
 // OrgStructure flattens HR orgData into business unit → department → team.

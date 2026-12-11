@@ -291,7 +291,9 @@ paths:
       summary: Employee search by name or email (person pickers)
       description: >-
         Active and marked-leaver employees from the HR Entity whose work
-        email contains `search`. Used by the Allocate page, Team
+        email starts with `search`. A search of several words (a full
+        name) matches the people whose name and work email together
+        contain every word. Used by the Allocate page, Team
         Allocations, report and visa/document pickers. Allowed for anyone
         holding a privilege that uses a person picker.
       operationId: searchEmployees

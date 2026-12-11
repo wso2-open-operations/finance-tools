@@ -644,9 +644,9 @@ func financeInvoiceWhere(f domain.FinanceInvoiceFilter) (string, []any) {
 	}
 	if s := strings.TrimSpace(f.Search); s != "" {
 		like := LikeContains(s)
-		where = append(where, `(i.invoice_number LIKE ? OR i.job_number LIKE ? OR iCT.name LIKE ? OR tA.name_of_travel_agent LIKE ?
+		where = append(where, `(i.invoice_number LIKE ? OR `+jobNumberLike("i.job_number")+` OR iCT.name LIKE ? OR tA.name_of_travel_agent LIKE ?
 			OR i.month LIKE ? OR t.traveller_email LIKE ?)`)
-		args = append(args, like, like, like, like, like, like)
+		args = append(args, like, jobNumberSearch(s), like, like, like, like)
 	}
 	financeIn("iCT.name", f.CostTypes, &where, &args)
 	financeIn("tA.name_of_travel_agent", f.Agencies, &where, &args)
@@ -948,9 +948,9 @@ func financePaymentWhere(f domain.FinancePaymentFilter) (string, []any) {
 	financeIn("t.allocation_id", f.AllocationIDs, &where, &args)
 	if s := strings.TrimSpace(f.Search); s != "" {
 		like := LikeContains(s)
-		where = append(where, `(pp.per_diem_number LIKE ? OR pp.job_number LIKE ? OR t.traveller_email LIKE ?
+		where = append(where, `(pp.per_diem_number LIKE ? OR `+jobNumberLike("pp.job_number")+` OR t.traveller_email LIKE ?
 			OR pp.payment_currency LIKE ? OR pp.converted_currency LIKE ?)`)
-		args = append(args, like, like, like, like, like)
+		args = append(args, like, jobNumberSearch(s), like, like, like)
 	}
 	if f.AddedFrom != "" {
 		where = append(where, "pp.added_date >= ?")

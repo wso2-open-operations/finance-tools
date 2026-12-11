@@ -78,7 +78,7 @@ func TestTravelSearch_FiltersSearchSortAndPaging(t *testing.T) {
 	}
 	where := ` WHERE t.status NOT IN ('Deleted', '') AND t.status IN (?, ?) AND t.travel_agent_id = ? AND t.traveller_email IN (?)` +
 		` AND t.country IN (?) AND ta.name_of_travel_agent IN (?) AND DATE(t.start_date) >= ? AND DATE(t.end_date) <= ?` +
-		` AND (t.job_number LIKE ? OR t.traveller_email LIKE ? OR t.city LIKE ? OR t.country LIKE ?` +
+		` AND (REPLACE(t.job_number, '-', '') LIKE ? OR t.traveller_email LIKE ? OR t.city LIKE ? OR t.country LIKE ?` +
 		` OR t.customer_name LIKE ? OR t.engagement_id IN (?) OR ta.name_of_travel_agent LIKE ?)`
 	like := `%lon\_%`
 	args := []any{"In Progress", "Extended", 2, "traveller@example.com", "United Kingdom", "Acorn Travels",
