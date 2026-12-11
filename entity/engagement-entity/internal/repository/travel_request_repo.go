@@ -117,8 +117,8 @@ func travelWhere(f domain.TravelRequestSearch, withStatuses bool) (string, []any
 	}
 	if s := strings.TrimSpace(f.Search); s != "" {
 		like := LikeContains(s)
-		b.WriteString(` AND (t.job_number LIKE ? OR t.traveller_email LIKE ? OR t.city LIKE ? OR t.country LIKE ?`)
-		args = append(args, like, like, like, like)
+		b.WriteString(` AND (` + jobNumberLike("t.job_number") + ` OR t.traveller_email LIKE ? OR t.city LIKE ? OR t.country LIKE ?`)
+		args = append(args, jobNumberSearch(s), like, like, like)
 		if f.SearchEngagements {
 			b.WriteString(` OR t.customer_name LIKE ?`)
 			args = append(args, like)

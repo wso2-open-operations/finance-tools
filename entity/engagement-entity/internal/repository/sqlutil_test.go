@@ -138,3 +138,21 @@ func TestDefaultOrdersUnchanged(t *testing.T) {
 		t.Errorf("engagement sort = %q", o)
 	}
 }
+
+// A job number is searched with its hyphens taken out on both sides, so the number typed without them (as the
+// legacy apps allowed) still finds the trip, and a partial number with or without hyphens does too.
+func TestJobNumberSearchIgnoresHyphens(t *testing.T) {
+	if got := jobNumberLike("t.job_number"); got != `REPLACE(t.job_number, '-', '') LIKE ?` {
+		t.Errorf("jobNumberLike = %q", got)
+	}
+	for in, want := range map[string]string{
+		"TRV-2026111674":   `%TRV2026111674%`,
+		"TRV-2026-11-1674": `%TRV2026111674%`,
+		"2026-11":          `%202611%`,
+		"TRV_1%":           `%TRV\_1\%%`,
+	} {
+		if got := jobNumberSearch(in); got != want {
+			t.Errorf("jobNumberSearch(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -76,6 +76,14 @@ func LikeContains(s string) string {
 	return "%" + r.Replace(s) + "%"
 }
 
+// jobNumberLike is the search condition on a job number column (a fixed expression from the code), matched
+// with the hyphens taken out on both sides: people type "TRV-2026111674" for TRV-2026-11-1674, as the legacy
+// apps let them. Bind it with jobNumberSearch of the search text.
+func jobNumberLike(col string) string { return `REPLACE(` + col + `, '-', '') LIKE ?` }
+
+// jobNumberSearch is the LIKE pattern of s for jobNumberLike: s without hyphens, matched anywhere.
+func jobNumberSearch(s string) string { return LikeContains(strings.ReplaceAll(s, "-", "")) }
+
 // SortColumns maps each whitelisted sort key (without the leading "-") to the
 // fixed column expressions it orders by. The expressions are written in the
 // code, never taken from a request, so a sort can never reach the SQL text.
