@@ -642,5 +642,23 @@ func (s *FinanceService) PaymentReport(ctx context.Context, p domain.Perms, from
 	if err != nil {
 		return domain.PerDiemPaymentPage{}, err
 	}
-	return domain.PerDiemPaymentPage{Items: s.paymentsOf(ctx, p, rows), Total: total}, nil
+	unpaid, err := s.entity.FinanceUnpaidPerDiems(ctx, from, to)
+	if err != nil {
+		return domain.PerDiemPaymentPage{}, err
+	}
+	out := domain.PerDiemPaymentPage{Items: s.paymentsOf(ctx, p, rows), Total: total}
+	people := make([]*domain.Person, 0, len(unpaid))
+	for _, u := range unpaid {
+		item := domain.UnpaidPerDiem{JobNumber: u.JobNumber, Amount: u.Total, StartOn: u.StartDate}
+		if u.Currency != nil {
+			item.Currency = *u.Currency
+		}
+		if u.TravellerEmail != nil {
+			item.Traveller = &domain.Person{Email: *u.TravellerEmail}
+			people = append(people, item.Traveller)
+		}
+		out.Unpaid = append(out.Unpaid, item)
+	}
+	s.people.fillNames(ctx, people...)
+	return out, nil
 }

@@ -75,6 +75,7 @@ func registerFinanceRoutes(mux *http.ServeMux, d Deps) {
 
 	// Per diem payments.
 	mux.HandleFunc("GET /finance/per-diem-payments", h.Payments)
+	mux.HandleFunc("GET /finance/per-diem-allocations/unpaid", h.UnpaidPerDiems)
 	mux.HandleFunc("GET /finance/per-diem-payments/counts", h.PaymentCounts)
 	mux.HandleFunc("GET /finance/per-diem-payments/{perDiemNumber}", h.Payment)
 	mux.HandleFunc("PATCH /finance/per-diem-payments/{perDiemNumber}", h.UpdatePayment)
