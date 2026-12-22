@@ -44,6 +44,10 @@ const referenceTTL = time.Minute
 
 // referenceEmployeeStatuses are the HR statuses the person pickers and org
 // pickers use (legacy employeeStatuses).
+// referenceEmployeeFetchLimit is how many people HR is asked for when the
+// search has several words and the rest of the match is done here.
+const referenceEmployeeFetchLimit = 100
+
 var referenceEmployeeStatuses = []string{"Active", "Marked leaver"}
 
 // ReferenceService serves the lookups: reference data, Salesforce accounts,
@@ -421,9 +425,20 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 	if err != nil {
 		return nil, err
 	}
-	es, err := s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
+	// HR matches the work email only, so a full name ("jane doe") matches no
+	// email. Ask HR for the longest word, then keep the people whose name or
+	// email holds every word.
+	words := strings.Fields(strings.ToLower(search))
+	term, fetch := search, limit
+	if len(words) > 1 {
+		term, fetch = longestWord(words), referenceEmployeeFetchLimit
+	}
+	es, err := s.hr.SearchEmployees(ctx, term, referenceEmployeeStatuses, fetch)
 	if err != nil {
 		return nil, err
+	}
+	if len(words) > 1 {
+		es = employeesMatchingWords(es, words, limit)
 	}
 	out := make([]domain.ReferenceEmployee, 0, len(es))
 	for _, e := range es {
@@ -434,6 +449,39 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 		})
 	}
 	return out, nil
+}
+
+// longestWord is the most selective word to search HR with.
+func longestWord(words []string) string {
+	best := ""
+	for _, w := range words {
+		if len(w) > len(best) {
+			best = w
+		}
+	}
+	return best
+}
+
+// employeesMatchingWords keeps, in order and up to limit, the employees whose
+// first name, last name or work email contains every word (lower case).
+func employeesMatchingWords(es []hrentity.Employee, words []string, limit int) []hrentity.Employee {
+	out := make([]hrentity.Employee, 0, min(len(es), limit))
+	for _, e := range es {
+		hay := strings.ToLower(e.FirstName + " " + e.LastName + " " + e.WorkEmail)
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(hay, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			if out = append(out, e); len(out) == limit {
+				break
+			}
+		}
+	}
+	return out
 }
 
 // OrgStructure flattens HR orgData into business unit → department → team.
