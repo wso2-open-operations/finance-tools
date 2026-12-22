@@ -370,9 +370,6 @@ func (s *referenceService) Opportunities(ctx context.Context, accountID string, 
 
 // Campaigns searches active Salesforce campaigns by name (Release 1).
 func (s *referenceService) Campaigns(ctx context.Context, search string, limit int) ([]domain.ReferenceCampaign, error) {
-	if len([]rune(search)) > referenceEmployeeMaxSearchRunes {
-		return nil, &apierror.ValidationError{Msg: "Search text is too long."}
-	}
 	limit, err := referenceLimit(limit, 20, 100)
 	if err != nil {
 		return nil, err
@@ -432,6 +429,9 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 	search = strings.TrimSpace(search)
 	if len([]rune(search)) < 2 {
 		return nil, &apierror.ValidationError{Msg: "Type at least 2 characters to search people."}
+	}
+	if len([]rune(search)) > referenceEmployeeMaxSearchRunes {
+		return nil, &apierror.ValidationError{Msg: "Search text is too long."}
 	}
 	limit, err := referenceLimit(limit, 20, 100)
 	if err != nil {

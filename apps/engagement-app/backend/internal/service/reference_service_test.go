@@ -97,4 +97,9 @@ func TestReferenceEmployees_FullNameSearch(t *testing.T) {
 	if _, err = s.Employees(ctx, "jane jane jane doe", 20); err != nil || len(hr.terms) != 2 {
 		t.Errorf("repeated words: err %v, HR terms %v; want 2 queries", err, hr.terms)
 	}
+
+	hr.terms = nil
+	if _, err = s.Employees(ctx, strings.Repeat("a", 101), 20); err == nil || len(hr.terms) != 0 {
+		t.Errorf("a search over 100 characters: err %v, HR terms %v; want a rejection without calling HR", err, hr.terms)
+	}
 }
