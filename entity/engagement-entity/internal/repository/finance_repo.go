@@ -1020,13 +1020,15 @@ func (r *financeRepo) TripPaymentCount(ctx context.Context, jobNumber string) (i
 // UnpaidPerDiems lists the Active per diem allocations starting from..to
 // (inclusive dates) whose trip has no per diem payment yet, so the per diem
 // report shows per diems that are allocated but not yet booked as a payment.
+// At most financeMaxRows rows, as Payments.
 func (r *financeRepo) UnpaidPerDiems(ctx context.Context, from, to string) ([]domain.FinanceUnpaidPerDiem, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT pa.job_number, t.traveller_email, pa.currency, pa.total, pa.start_date
 		FROM perdiem_allocation pa
 		LEFT JOIN travel t ON pa.job_number = t.job_number
 		WHERE pa.status = 'Active' AND pa.start_date >= ? AND pa.start_date < DATE_ADD(?, INTERVAL 1 DAY)
 			AND NOT EXISTS (SELECT 1 FROM perdiem_payment pp WHERE pp.job_number = pa.job_number)
-		ORDER BY pa.start_date DESC, pa.id DESC`, from, to)
+		ORDER BY pa.start_date DESC, pa.id DESC
+		LIMIT ?`, from, to, financeMaxRows)
 	if err != nil {
 		return nil, fmt.Errorf("finance.UnpaidPerDiems: %w", err)
 	}

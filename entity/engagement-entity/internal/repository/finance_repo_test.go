@@ -457,7 +457,7 @@ func TestTripCounts_MirrorTheListFilters(t *testing.T) {
 
 func TestFinanceUnpaidPerDiems(t *testing.T) {
 	mock, repo, _, _ := financeMock(t)
-	mock.ExpectQuery(re("FROM perdiem_allocation pa")).WithArgs("2026-01-01", "2026-11-30").
+	mock.ExpectQuery(re("FROM perdiem_allocation pa")).WithArgs("2026-01-01", "2026-11-30", financeMaxRows).
 		WillReturnRows(sqlmock.NewRows([]string{"job", "email", "cur", "total", "start"}).
 			AddRow("TRV-2026-01-0007", "jane@wso2.com", "USD", 240.0, time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)).
 			AddRow("TRV-2026-01-0008", nil, nil, 0.0, nil))
