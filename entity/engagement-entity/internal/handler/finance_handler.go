@@ -376,6 +376,29 @@ func (h *FinanceHandler) AddPayment(w http.ResponseWriter, r *http.Request) {
 	financeWrite(w, http.StatusCreated, p)
 }
 
+// UnpaidPerDiems handles GET /finance/per-diem-allocations/unpaid?from=&to=:
+// Active allocations starting in the range whose trip has no payment yet.
+func (h *FinanceHandler) UnpaidPerDiems(w http.ResponseWriter, r *http.Request) {
+	from, err := financeDateParam(r, "from")
+	var to string
+	if err == nil {
+		to, err = financeDateParam(r, "to")
+	}
+	if err == nil && (from == "" || to == "") {
+		err = &apierror.ValidationError{Msg: "from and to are required"}
+	}
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	items, err := h.svc.UnpaidPerDiems(r.Context(), from, to)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]any{"perDiems": items})
+}
+
 // Payments handles GET /finance/per-diem-payments.
 func (h *FinanceHandler) Payments(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

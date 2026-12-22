@@ -454,3 +454,16 @@ func TestTripCounts_MirrorTheListFilters(t *testing.T) {
 	}
 	financeDone(t, mock)
 }
+
+func TestFinanceUnpaidPerDiems(t *testing.T) {
+	mock, repo, _, _ := financeMock(t)
+	mock.ExpectQuery(re("FROM perdiem_allocation pa")).WithArgs("2026-01-01", "2026-11-30", financeMaxRows).
+		WillReturnRows(sqlmock.NewRows([]string{"job", "email", "cur", "total", "start"}).
+			AddRow("TRV-2026-01-0007", "jane@wso2.com", "USD", 240.0, time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)).
+			AddRow("TRV-2026-01-0008", nil, nil, 0.0, nil))
+	got, err := repo.UnpaidPerDiems(context.Background(), "2026-01-01", "2026-11-30")
+	if err != nil || len(got) != 2 || got[0].Total != 240 || *got[0].Currency != "USD" || got[0].StartDate == nil || got[1].TravellerEmail != nil {
+		t.Fatalf("unpaid = %+v, %v", got, err)
+	}
+	financeDone(t, mock)
+}

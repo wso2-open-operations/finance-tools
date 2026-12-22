@@ -53,6 +53,7 @@ type FinanceAPI interface {
 	FinancePayments(ctx context.Context, f FinancePaymentFilter) ([]FinancePayment, int, error)
 	FinancePayment(ctx context.Context, perDiemNumber string) (FinancePayment, error)
 	FinancePaymentCounts(ctx context.Context) (FinancePaymentCounts, error)
+	FinanceUnpaidPerDiems(ctx context.Context, from, to string) ([]FinanceUnpaidPerDiem, error)
 	FinanceAddPayment(ctx context.Context, jobNumber string, in FinancePaymentCreate) (FinancePayment, error)
 	FinanceUpdatePayment(ctx context.Context, perDiemNumber string, in FinancePaymentUpdate) (FinancePayment, error)
 	FinancePushPayment(ctx context.Context, perDiemNumber, actor string, employee FinanceEmployee) (FinancePushResult, error)
@@ -326,6 +327,16 @@ type FinancePaymentFilter struct {
 	Sort              string
 	Limit             int
 	Offset            int
+}
+
+// FinanceUnpaidPerDiem is an Active per diem allocation of a trip with no
+// payment yet. StartDate is "YYYY-MM-DD HH:MM:SS".
+type FinanceUnpaidPerDiem struct {
+	JobNumber      string  `json:"jobNumber"`
+	TravellerEmail *string `json:"travellerEmail"`
+	Currency       *string `json:"currency"`
+	Total          float64 `json:"total"`
+	StartDate      *string `json:"startDate"`
 }
 
 // FinancePaymentCounts are the payment queue sizes.
@@ -621,6 +632,18 @@ func (c *HTTPClient) FinancePayments(ctx context.Context, f FinancePaymentFilter
 	}
 	err := c.rest.Get(ctx, withQuery("/finance/per-diem-payments", q), &out)
 	return out.Payments, out.Total, err
+}
+
+// FinanceUnpaidPerDiems calls GET /finance/per-diem-allocations/unpaid.
+func (c *HTTPClient) FinanceUnpaidPerDiems(ctx context.Context, from, to string) ([]FinanceUnpaidPerDiem, error) {
+	q := url.Values{}
+	q.Set("from", from)
+	q.Set("to", to)
+	var out struct {
+		PerDiems []FinanceUnpaidPerDiem `json:"perDiems"`
+	}
+	err := c.rest.Get(ctx, withQuery("/finance/per-diem-allocations/unpaid", q), &out)
+	return out.PerDiems, err
 }
 
 func financePaymentPath(perDiemNumber string, rest ...string) string {

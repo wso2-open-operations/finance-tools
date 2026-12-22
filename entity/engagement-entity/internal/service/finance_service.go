@@ -64,6 +64,7 @@ type FinanceService interface {
 	InvoiceReference(ctx context.Context, id int) (domain.FinanceReference, error)
 
 	Payments(ctx context.Context, f domain.FinancePaymentFilter) ([]domain.FinancePayment, int, error)
+	UnpaidPerDiems(ctx context.Context, from, to string) ([]domain.FinanceUnpaidPerDiem, error)
 	Payment(ctx context.Context, perDiemNumber string) (domain.FinancePayment, error)
 	PaymentCounts(ctx context.Context) (domain.FinancePaymentCounts, error)
 	AddPayment(ctx context.Context, jobNumber string, in domain.FinancePaymentCreate) (domain.FinancePayment, error)
@@ -709,6 +710,10 @@ func (s *financeService) Payments(ctx context.Context, f domain.FinancePaymentFi
 		return nil, 0, err
 	}
 	return items, total, nil
+}
+
+func (s *financeService) UnpaidPerDiems(ctx context.Context, from, to string) ([]domain.FinanceUnpaidPerDiem, error) {
+	return s.repo.UnpaidPerDiems(ctx, from, to)
 }
 
 func (s *financeService) Payment(ctx context.Context, perDiemNumber string) (domain.FinancePayment, error) {

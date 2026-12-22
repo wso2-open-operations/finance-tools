@@ -141,6 +141,17 @@ type FinancePerDiem struct {
 	Status    string  `json:"status"`
 }
 
+// FinanceUnpaidPerDiem is an Active per diem allocation of a trip with no
+// payment yet, for the per diem report.
+type FinanceUnpaidPerDiem struct {
+	JobNumber      string  `json:"jobNumber"`
+	TravellerEmail *string `json:"travellerEmail"`
+	Currency       *string `json:"currency"`
+	Total          float64 `json:"total"`
+	// StartDate is "YYYY-MM-DD HH:MM:SS".
+	StartDate *string `json:"startDate"`
+}
+
 // FinancePerDiemCreate adds a per diem allocation.
 type FinancePerDiemCreate struct {
 	Currency     string  `json:"currency"`

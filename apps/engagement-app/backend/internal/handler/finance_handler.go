@@ -533,6 +533,18 @@ func (h *FinanceHandler) PaymentReport(w http.ResponseWriter, r *http.Request) {
 			financeVal(pay.ConvertedCurrency), financeOptMoney(pay.ConvertedAmount), cid, cname, financeVal(pay.AddedOn),
 		})
 	}
+	// Per diems allocated in the range but not paid yet: no per diem number,
+	// the allocation total as the amount, the allocation start as the date.
+	for _, u := range page.Unpaid {
+		traveller := ""
+		if u.Traveller != nil {
+			traveller = u.Traveller.Email
+		}
+		rows = append(rows, []string{
+			"", traveller, u.JobNumber, "Not paid", u.Currency, financeMoney(u.Amount),
+			"", "", "", "", financeVal(u.StartOn),
+		})
+	}
 	writeCSV(w, from+"_to_"+to+"_perdiem.csv", []string{
 		"Per Diem Number", "Traveller Email", "Job Number", "NetSuite Status", "Payment Currency", "Payment Amount",
 		"Converted Currency", "Converted Amount", "Campaign ID", "Campaign Name", "Added Date",

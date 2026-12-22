@@ -70,6 +70,7 @@ type FinanceRepository interface {
 	ResolveInvoiceFailure(ctx context.Context, id int, actor, ref string) (bool, error)
 
 	Payments(ctx context.Context, f domain.FinancePaymentFilter) ([]domain.FinancePayment, int, error)
+	UnpaidPerDiems(ctx context.Context, from, to string) ([]domain.FinanceUnpaidPerDiem, error)
 	Payment(ctx context.Context, perDiemNumber string) (*domain.FinancePayment, error)
 	PaymentCounts(ctx context.Context) (domain.FinancePaymentCounts, error)
 	PaymentNumberExists(ctx context.Context, perDiemNumber string) (bool, error)
@@ -1014,6 +1015,39 @@ func (r *financeRepo) TripPaymentCount(ctx context.Context, jobNumber string) (i
 		return 0, fmt.Errorf("finance.TripPaymentCount: %w", err)
 	}
 	return min(n, financeMaxRows), nil
+}
+
+// UnpaidPerDiems lists the Active per diem allocations starting from..to
+// (inclusive dates) whose trip has no per diem payment yet, so the per diem
+// report shows per diems that are allocated but not yet booked as a payment.
+// At most financeMaxRows rows, as Payments.
+func (r *financeRepo) UnpaidPerDiems(ctx context.Context, from, to string) ([]domain.FinanceUnpaidPerDiem, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT pa.job_number, t.traveller_email, pa.currency, pa.total, pa.start_date
+		FROM perdiem_allocation pa
+		LEFT JOIN travel t ON pa.job_number = t.job_number
+		WHERE pa.status = 'Active' AND pa.start_date >= ? AND pa.start_date < DATE_ADD(?, INTERVAL 1 DAY)
+			AND NOT EXISTS (SELECT 1 FROM perdiem_payment pp WHERE pp.job_number = pa.job_number)
+		ORDER BY pa.start_date DESC, pa.id DESC
+		LIMIT ?`, from, to, financeMaxRows)
+	if err != nil {
+		return nil, fmt.Errorf("finance.UnpaidPerDiems: %w", err)
+	}
+	defer rows.Close()
+	out := []domain.FinanceUnpaidPerDiem{}
+	for rows.Next() {
+		var (
+			u          domain.FinanceUnpaidPerDiem
+			email, cur sql.NullString
+			total      sql.NullFloat64
+			start      sql.NullTime
+		)
+		if err := rows.Scan(&u.JobNumber, &email, &cur, &total, &start); err != nil {
+			return nil, fmt.Errorf("finance.UnpaidPerDiems scan: %w", err)
+		}
+		u.TravellerEmail, u.Currency, u.Total, u.StartDate = financeStr(email), financeStr(cur), total.Float64, financeTime(start)
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 // Payment reads one payment by its per diem number (the first, by id: the

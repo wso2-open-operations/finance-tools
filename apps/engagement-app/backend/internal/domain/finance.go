@@ -230,6 +230,18 @@ type PerDiemPaymentPage struct {
 	Items     []PerDiemPayment `json:"items"`
 	Total     int              `json:"total"`
 	TabCounts map[string]int   `json:"tabCounts,omitempty"`
+	// Unpaid lists per diems allocated in the report range whose trip has no
+	// payment yet (report only), so the report also covers them.
+	Unpaid []UnpaidPerDiem `json:"unpaid,omitempty"`
+}
+
+// UnpaidPerDiem is an Active per diem allocation with no payment yet.
+type UnpaidPerDiem struct {
+	JobNumber string  `json:"jobNumber"`
+	Traveller *Person `json:"traveller"`
+	Currency  string  `json:"currency"`
+	Amount    float64 `json:"amount"`
+	StartOn   *string `json:"startOn"`
 }
 
 // PaymentSummary is the Payment Summary of a travel request.

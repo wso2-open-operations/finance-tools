@@ -182,17 +182,27 @@ func (r *dashboardRepo) InvoiceCost(ctx context.Context, w DashboardWindow) ([]d
 	return dashboardCostRows(rows, domain.DashboardCostInvoice, "dashboard.InvoiceCost")
 }
 
-// PaymentCost sums per diem payments (every NetSuite status) added in the
-// 12-month window, by month and original currency (payment_currency), with
-// the original payment_amount. The stored converted_* columns are not read.
+// PaymentCost sums the per diem cost over the 12-month window, by month and
+// original currency. A job's per diem is its payments (every NetSuite status,
+// payment_amount by added_date) once any exist; until then it is its Active
+// allocations (total by start_date), so per diems that are allocated but not
+// yet booked as a payment still show under Per Diems and are never counted
+// twice. The stored converted_* columns are not read.
 func (r *dashboardRepo) PaymentCost(ctx context.Context, w DashboardWindow) ([]domain.DashboardCostLine, error) {
-	q := `SELECT DATE_FORMAT(pp.added_date, '%Y-%m') AS d_month, '' AS d_cost_type,
-			UPPER(TRIM(COALESCE(pp.payment_currency, ''))) AS d_currency,
-			SUM(pp.payment_amount) AS amount
-		FROM perdiem_payment AS pp
-		WHERE pp.added_date >= ? AND pp.added_date < ?
+	q := `SELECT d_month, '' AS d_cost_type, d_currency, SUM(amount) AS amount FROM (
+			SELECT DATE_FORMAT(pp.added_date, '%Y-%m') AS d_month,
+				UPPER(TRIM(COALESCE(pp.payment_currency, ''))) AS d_currency, pp.payment_amount AS amount
+			FROM perdiem_payment AS pp
+			WHERE pp.added_date >= ? AND pp.added_date < ?
+			UNION ALL
+			SELECT DATE_FORMAT(pa.start_date, '%Y-%m') AS d_month,
+				UPPER(TRIM(COALESCE(pa.currency, ''))) AS d_currency, pa.total AS amount
+			FROM perdiem_allocation AS pa
+			WHERE pa.status = 'Active' AND pa.start_date >= ? AND pa.start_date < ?
+				AND NOT EXISTS (SELECT 1 FROM perdiem_payment AS pp WHERE pp.job_number = pa.job_number)
+		) AS pd
 		GROUP BY d_month, d_currency`
-	rows, err := r.travel.QueryContext(ctx, q, w.YearStart, w.NextMonth)
+	rows, err := r.travel.QueryContext(ctx, q, w.YearStart, w.NextMonth, w.YearStart, w.NextMonth)
 	if err != nil {
 		return nil, fmt.Errorf("dashboard.PaymentCost: %w", err)
 	}

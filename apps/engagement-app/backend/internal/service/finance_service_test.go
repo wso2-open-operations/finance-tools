@@ -134,6 +134,9 @@ func (f *finEntity) FinancePayments(_ context.Context, fl engagemententity.Finan
 	f.payFilters = append(f.payFilters, fl)
 	return []engagemententity.FinancePayment{f.payment}, 1, nil
 }
+func (f *finEntity) FinanceUnpaidPerDiems(context.Context, string, string) ([]engagemententity.FinanceUnpaidPerDiem, error) {
+	return []engagemententity.FinanceUnpaidPerDiem{{JobNumber: "TRV-2026-01-0001", TravellerEmail: fsp("jane@wso2.com"), Currency: fsp("USD"), Total: 240, StartDate: fsp("2026-01-10 00:00:00")}}, nil
+}
 func (f *finEntity) FinancePaymentCounts(context.Context) (engagemententity.FinancePaymentCounts, error) {
 	return engagemententity.FinancePaymentCounts{Pending: 2, Failed: 1, All: 9}, nil
 }
@@ -626,5 +629,14 @@ func TestFinanceTripPayments_ParallelReadsKeepTheirErrors(t *testing.T) {
 	e.basisErr, e.basis, e.subCalls = nil, engagemententity.FinancePaymentBasis{}, 0
 	if got, err := s.TripPayments(ctx, perms("f@wso2.com", 42, 43), job); err != nil || got.Summary != nil || e.subCalls != 0 {
 		t.Errorf("no per diems = %+v, %v, subsidiary calls %d", got, err, e.subCalls)
+	}
+}
+
+func TestPaymentReportIncludesUnpaidAllocations(t *testing.T) {
+	s, _ := newFin(&finEntity{payment: engagemententity.FinancePayment{JobNumber: "TRV-2026-01-0001"}}, nil)
+	page, err := s.PaymentReport(context.Background(), perms("fin@wso2.com", 41), "2026-01-01", "2026-11-30")
+	if err != nil || len(page.Unpaid) != 1 || page.Unpaid[0].JobNumber != "TRV-2026-01-0001" || page.Unpaid[0].Amount != 240 ||
+		page.Unpaid[0].Currency != "USD" || page.Unpaid[0].Traveller == nil {
+		t.Fatalf("unpaid = %+v, %v", page.Unpaid, err)
 	}
 }

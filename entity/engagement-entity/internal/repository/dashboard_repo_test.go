@@ -324,11 +324,11 @@ func TestDashboardCostLines(t *testing.T) {
 			AND COALESCE(ct.name, '') != 'Currency'`)).
 		WithArgs(w.YearStart, w.NextMonth).
 		WillReturnRows(sqlmock.NewRows(cols).AddRow("2026-10", "Air Ticket", "USD", 1850.5).AddRow("2026-10", "Hotel", "LKR", 90000))
-	m.travel.ExpectQuery(re(`UPPER(TRIM(COALESCE(pp.payment_currency, ''))) AS d_currency,
-			SUM(pp.payment_amount) AS amount
-		FROM perdiem_payment AS pp
-		WHERE pp.added_date >= ? AND pp.added_date < ?`)).
-		WithArgs(w.YearStart, w.NextMonth).
+	m.travel.ExpectQuery(re(`UPPER(TRIM(COALESCE(pp.payment_currency, ''))) AS d_currency, pp.payment_amount AS amount
+			FROM perdiem_payment AS pp
+			WHERE pp.added_date >= ? AND pp.added_date < ?
+			UNION ALL`)).
+		WithArgs(w.YearStart, w.NextMonth, w.YearStart, w.NextMonth).
 		WillReturnRows(sqlmock.NewRows(cols).AddRow("2026-10", "", "USD", 400))
 	m.expense.ExpectQuery(re(`UPPER(TRIM(COALESCE(c.txn_currency, ''))) AS d_currency,
 			CASE WHEN UPPER(TRIM(COALESCE(c.cc_currency, ''))) = 'USD' AND c.cc_amount IS NOT NULL THEN 'USD' ELSE '' END AS d_cc_currency,
