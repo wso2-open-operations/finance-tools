@@ -42,6 +42,16 @@ type EngagementEntityAPI interface {
 // Types settings writes clear the cache of the replica that made them.
 const referenceTTL = time.Minute
 
+// referenceEmployeeFetchLimit is how many people HR is asked for per word when
+// the search has several words and the rest of the match is done here.
+const referenceEmployeeFetchLimit = 100
+
+// Bounds on a person search, so one request makes few HR calls.
+const (
+	referenceEmployeeMaxWords       = 5
+	referenceEmployeeMaxSearchRunes = 100
+)
+
 // referenceEmployeeStatuses are the HR statuses the person pickers and org
 // pickers use (legacy employeeStatuses).
 var referenceEmployeeStatuses = []string{"Active", "Marked leaver"}
@@ -411,19 +421,40 @@ func (s *referenceService) Campaign(ctx context.Context, id, name string) (*doma
 	return nil, nil
 }
 
-// Employees searches Active and Marked leaver employees by work email.
+// Employees searches Active and Marked leaver employees. One word matches the
+// work email, as HR does. With several words, every word must be in the first
+// name, last name or the part of the work email before the "@", among the
+// people HR returns for each word by email.
 func (s *referenceService) Employees(ctx context.Context, search string, limit int) ([]domain.ReferenceEmployee, error) {
 	search = strings.TrimSpace(search)
 	if len([]rune(search)) < 2 {
 		return nil, &apierror.ValidationError{Msg: "Type at least 2 characters to search people."}
 	}
+	if len([]rune(search)) > referenceEmployeeMaxSearchRunes {
+		return nil, &apierror.ValidationError{Msg: "Search text is too long."}
+	}
 	limit, err := referenceLimit(limit, 20, 100)
 	if err != nil {
 		return nil, err
 	}
-	es, err := s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
-	if err != nil {
-		return nil, err
+	// HR matches the work email only, so a full name ("jane doe") matches no
+	// email. Ask HR for each word, merge the answers, then keep the people
+	// whose name or email holds every word.
+	words := distinctWords(search)
+	if len(words) > referenceEmployeeMaxWords {
+		return nil, &apierror.ValidationError{Msg: "Search for at most 5 different words."}
+	}
+	var es []hrentity.Employee
+	if len(words) == 1 {
+		es, err = s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		es, err = s.searchEmployeesByWords(ctx, words, limit)
+		if err != nil {
+			return nil, err
+		}
 	}
 	out := make([]domain.ReferenceEmployee, 0, len(es))
 	for _, e := range es {
@@ -434,6 +465,72 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 		})
 	}
 	return out, nil
+}
+
+// distinctWords splits search into lower-case words, dropping repeats.
+func distinctWords(search string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(strings.ToLower(search)) {
+		if !seen[w] {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// searchEmployeesByWords asks HR for each word of at least 2 characters,
+// merges the answers by work email and keeps, up to limit, the people matching
+// every word.
+func (s *referenceService) searchEmployeesByWords(ctx context.Context, words []string, limit int) ([]hrentity.Employee, error) {
+	var merged []hrentity.Employee
+	seen := map[string]bool{}
+	searched := false
+	for _, w := range words {
+		if len([]rune(w)) < 2 {
+			continue
+		}
+		searched = true
+		found, err := s.hr.SearchEmployees(ctx, w, referenceEmployeeStatuses, referenceEmployeeFetchLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range found {
+			if key := strings.ToLower(e.WorkEmail); !seen[key] {
+				seen[key] = true
+				merged = append(merged, e)
+			}
+		}
+	}
+	if !searched {
+		return nil, &apierror.ValidationError{Msg: "Type at least 2 characters to search people."}
+	}
+	return employeesMatchingWords(merged, words, limit), nil
+}
+
+// employeesMatchingWords keeps, in order and up to limit, the employees whose
+// first name, last name or work email before the "@" contains every word
+// (lower case).
+func employeesMatchingWords(es []hrentity.Employee, words []string, limit int) []hrentity.Employee {
+	out := make([]hrentity.Employee, 0, min(len(es), limit))
+	for _, e := range es {
+		localPart, _, _ := strings.Cut(e.WorkEmail, "@")
+		searchable := strings.ToLower(e.FirstName + " " + e.LastName + " " + localPart)
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(searchable, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			if out = append(out, e); len(out) == limit {
+				break
+			}
+		}
+	}
+	return out
 }
 
 // OrgStructure flattens HR orgData into business unit → department → team.
