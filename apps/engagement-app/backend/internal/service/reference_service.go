@@ -46,6 +46,12 @@ const referenceTTL = time.Minute
 // the search has several words and the rest of the match is done here.
 const referenceEmployeeFetchLimit = 100
 
+// Bounds on a person search, so one request makes few HR calls.
+const (
+	referenceEmployeeMaxWords       = 5
+	referenceEmployeeMaxSearchRunes = 100
+)
+
 // referenceEmployeeStatuses are the HR statuses the person pickers and org
 // pickers use (legacy employeeStatuses).
 var referenceEmployeeStatuses = []string{"Active", "Marked leaver"}
@@ -364,6 +370,9 @@ func (s *referenceService) Opportunities(ctx context.Context, accountID string, 
 
 // Campaigns searches active Salesforce campaigns by name (Release 1).
 func (s *referenceService) Campaigns(ctx context.Context, search string, limit int) ([]domain.ReferenceCampaign, error) {
+	if len([]rune(search)) > referenceEmployeeMaxSearchRunes {
+		return nil, &apierror.ValidationError{Msg: "Search text is too long."}
+	}
 	limit, err := referenceLimit(limit, 20, 100)
 	if err != nil {
 		return nil, err
@@ -431,7 +440,10 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 	// HR matches the work email only, so a full name ("jane doe") matches no
 	// email. Ask HR for each word, merge the answers, then keep the people
 	// whose name or email holds every word.
-	words := strings.Fields(strings.ToLower(search))
+	words := distinctWords(search)
+	if len(words) > referenceEmployeeMaxWords {
+		return nil, &apierror.ValidationError{Msg: "Search for at most 5 different words."}
+	}
 	var es []hrentity.Employee
 	if len(words) == 1 {
 		es, err = s.hr.SearchEmployees(ctx, search, referenceEmployeeStatuses, limit)
@@ -453,6 +465,19 @@ func (s *referenceService) Employees(ctx context.Context, search string, limit i
 		})
 	}
 	return out, nil
+}
+
+// distinctWords splits search into lower-case words, dropping repeats.
+func distinctWords(search string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(strings.ToLower(search)) {
+		if !seen[w] {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // searchEmployeesByWords asks HR for each word of at least 2 characters,

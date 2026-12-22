@@ -89,4 +89,12 @@ func TestReferenceEmployees_FullNameSearch(t *testing.T) {
 	if _, err = s.Employees(ctx, "a b", 20); err == nil {
 		t.Error("a search with no word of 2 characters should be rejected")
 	}
+
+	if _, err = s.Employees(ctx, "aa bb cc dd ee ff", 20); err == nil {
+		t.Error("more than 5 different words should be rejected")
+	}
+	hr.terms = nil
+	if _, err = s.Employees(ctx, "jane jane jane doe", 20); err != nil || len(hr.terms) != 2 {
+		t.Errorf("repeated words: err %v, HR terms %v; want 2 queries", err, hr.terms)
+	}
 }
