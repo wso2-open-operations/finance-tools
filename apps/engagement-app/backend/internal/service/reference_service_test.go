@@ -18,47 +18,75 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/wso2-open-operations/finance-tools/apps/engagement-app/backend/internal/clients/hrentity"
 )
 
-// searchHR answers every search with its people and records the term and limit.
+// searchHR answers like HR: it returns the people whose work email contains
+// the term, and records every term and limit it was asked for.
 type searchHR struct {
 	hrentity.Client
 	people []hrentity.Employee
-	term   string
-	limit  int
+	terms  []string
+	limits []int
 }
 
+// SearchEmployees returns the people whose work email contains term.
 func (h *searchHR) SearchEmployees(_ context.Context, term string, _ []string, limit int) ([]hrentity.Employee, error) {
-	h.term, h.limit = term, limit
-	return h.people, nil
+	h.terms, h.limits = append(h.terms, term), append(h.limits, limit)
+	var out []hrentity.Employee
+	for _, p := range h.people {
+		if strings.Contains(strings.ToLower(p.WorkEmail), term) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
+// TestReferenceEmployees_FullNameSearch checks a full name finds the person
+// even when only one word is in the email, and one word behaves as before.
 func TestReferenceEmployees_FullNameSearch(t *testing.T) {
 	hr := &searchHR{people: []hrentity.Employee{
 		{WorkEmail: "jane.doe@wso2.com", FirstName: "Jane", LastName: "Doe"},
 		{WorkEmail: "jane.smith@wso2.com", FirstName: "Jane", LastName: "Smith"},
-		{WorkEmail: "j.rodriguez@wso2.com", FirstName: "Janelle", LastName: "Rodriguez"},
+		{WorkEmail: "johnf@wso2.com", FirstName: "John", LastName: "Fernando"},
 	}}
 	s := NewReferenceService(nil, nil, hr)
+	ctx := context.Background()
 
-	got, err := s.Employees(context.Background(), "Jane  doe", 20)
+	got, err := s.Employees(ctx, "Jane  doe", 20)
 	if err != nil || len(got) != 1 || got[0].Email != "jane.doe@wso2.com" {
 		t.Fatalf("full name = %+v, %v", got, err)
 	}
-	if hr.term != "jane" || hr.limit != referenceEmployeeFetchLimit {
-		t.Errorf("HR asked for %q, limit %d; want the longest word and the fetch limit", hr.term, hr.limit)
+	if len(hr.terms) != 2 || hr.limits[0] != referenceEmployeeFetchLimit {
+		t.Errorf("HR asked %v with limits %v; want one query per word at the fetch limit", hr.terms, hr.limits)
 	}
 
-	got, err = s.Employees(context.Background(), "jane", 20)
-	if err != nil || len(got) != 3 || hr.term != "jane" || hr.limit != 20 {
-		t.Fatalf("one word = %+v, %v (term %q, limit %d); want HR's answer unchanged", got, err, hr.term, hr.limit)
+	// "fernando" is not in the email, "john" is: HR still finds the person.
+	got, err = s.Employees(ctx, "john fernando", 20)
+	if err != nil || len(got) != 1 || got[0].Email != "johnf@wso2.com" {
+		t.Fatalf("name not in email = %+v, %v", got, err)
 	}
 
-	got, err = s.Employees(context.Background(), "jane smith", 1)
+	// "co" is only in the domain, so it must not match.
+	if got, _ = s.Employees(ctx, "jane co", 20); len(got) != 0 {
+		t.Errorf("domain match = %+v; want none", got)
+	}
+
+	hr.terms, hr.limits = nil, nil
+	got, err = s.Employees(ctx, "jane", 20)
+	if err != nil || len(got) != 2 || len(hr.terms) != 1 || hr.terms[0] != "jane" || hr.limits[0] != 20 {
+		t.Fatalf("one word = %+v, %v (terms %v, limits %v); want HR's answer unchanged", got, err, hr.terms, hr.limits)
+	}
+
+	got, err = s.Employees(ctx, "jane smith", 1)
 	if err != nil || len(got) != 1 || got[0].Email != "jane.smith@wso2.com" {
 		t.Fatalf("limit = %+v, %v", got, err)
+	}
+
+	if _, err = s.Employees(ctx, "a b", 20); err == nil {
+		t.Error("a search with no word of 2 characters should be rejected")
 	}
 }
